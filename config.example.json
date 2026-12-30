@@ -1,0 +1,49 @@
+{
+  "strategy": {
+    "lookback_years": 5,
+    "bottom_extreme": 20.0,
+    "bottom_watch": 32.0,
+    "top_watch": 68.0,
+    "top_extreme": 80.0,
+    "weights": {
+      "trend_ma": 0.25,
+      "momentum": 0.20,
+      "volume_heat": 0.20,
+      "drawdown_pos": 0.15,
+      "valuation_erp": 0.20
+    }
+  },
+  "scheduler": {
+    "enabled": false,
+    "interval_minutes": 30,
+    "trading_hours_only": true,
+    "cooldown_hours": 12,
+    "notify_watch_level": false
+  },
+  "notifications": {
+    "wecom": {
+      "enabled": false,
+      "webhook_url": "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=YOUR_KEY"
+    },
+    "dingtalk": {
+      "enabled": false,
+      "webhook_url": "https://oapi.dingtalk.com/robot/send?access_token=YOUR_TOKEN",
+      "secret": "SEC_OPTIONAL"
+    },
+    "feishu": {
+      "enabled": false,
+      "webhook_url": "https://open.feishu.cn/open-apis/bot/v2/hook/YOUR_HOOK",
+      "secret": ""
+    },
+    "email": {
+      "enabled": false,
+      "smtp_host": "smtp.gmail.com",
+      "smtp_port": 465,
+      "use_ssl": true,
+      "username": "your_account@gmail.com",
+      "password": "your_app_password",
+      "sender": "your_account@gmail.com",
+      "recipients": ["target@example.com"]
+    }
+  }
+}

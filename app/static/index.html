@@ -1,0 +1,556 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>A股顶底预警监控看板 · AKShare 多因子温度计</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Header -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-badge">AK</div>
+        <div>
+          <h1>A股宽基顶底预警监控看板</h1>
+          <div class="brand-sub">基于 AKShare 开源数据 · 五维多因子温度计（趋势乖离 / 动量背离 / 量能拥挤 / 3年回撤 / 股债性价比 ERP）</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <span id="statusPill" class="status-pill">正在加载市场数据...</span>
+        <button id="btnRefresh" class="btn" title="强制刷新 AKShare 最新行情并重新评分">刷新行情</button>
+        <button id="btnScanAlert" class="btn btn-primary" title="立即执行预警判定并按配置推送">立即检测预警</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="overview">实时监控总览</button>
+      <button class="tab-btn" data-tab="backtest">历史回测与参数调优</button>
+      <button class="tab-btn" data-tab="alerts">预警记录与通知中心</button>
+      <button class="tab-btn" data-tab="methodology">温度计算逻辑说明</button>
+    </nav>
+
+    <!-- TAB 1: Overview -->
+    <section id="tab-overview" class="tab-panel active">
+      <div class="hero-grid">
+        <div class="card hero-gauge">
+          <div>
+            <div class="card-title">
+              <span>全市场过热温度</span>
+              <span id="marketBadge" class="badge tone-neutral">--</span>
+            </div>
+            <div style="display:flex;align-items:baseline;gap:8px;">
+              <span id="marketScore" class="score-big">--</span>
+              <span style="color:var(--text-secondary);font-size:13px;">° / 100°</span>
+            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">
+              温度越低越便宜（绿=底部机会）· 越高越过热（红=顶部风险）
+            </div>
+            <div class="thermometer-bar">
+              <div id="marketMarker" class="thermometer-marker" style="left:50%;"></div>
+            </div>
+            <div class="thermometer-labels">
+              <span>0° 黄金坑</span>
+              <span>20°</span>
+              <span>50° 中性</span>
+              <span>80°</span>
+              <span>100° 泡沫顶</span>
+            </div>
+          </div>
+          <div id="marketBreadth" class="breadth-note"></div>
+          <div id="marketMeta" style="font-size:12px;color:var(--text-secondary);margin-top:8px;">
+            10Y国债收益率：-- | 最近交易日：--
+          </div>
+        </div>
+
+        <div class="card" style="padding:14px;">
+          <div class="card-title" style="margin-bottom:10px;">
+            <span>核心宽基指数监控矩阵（点击切换详情）</span>
+            <span style="font-size:12px;color:var(--text-muted);font-weight:400;">数字为过热温度(0°~100°)：越低越便宜 · 越高越警惕</span>
+          </div>
+          <div id="indexCards" class="index-cards"></div>
+        </div>
+      </div>
+
+      <div class="main-grid">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:6px;">
+            <span id="mainChartTitle">指数走势与顶底预警区间叠加图</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm range-btn" data-years="1">近1年</button>
+              <button class="btn btn-sm range-btn" data-years="3">近3年</button>
+              <button class="btn btn-sm range-btn btn-primary" data-years="5">近5年</button>
+            </div>
+          </div>
+          <div class="zone-legend">
+            <span><i class="swatch sw-b-ext"></i>极度底部区间 (≤20°)</span>
+            <span><i class="swatch sw-b-watch"></i>底部关注区间 (20°~32°)</span>
+            <span><i class="swatch sw-t-watch"></i>顶部警戒区间 (68°~80°)</span>
+            <span><i class="swatch sw-t-ext"></i>极度顶部区间 (≥80°)</span>
+          </div>
+          <div id="mainChart" class="chart-box"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:4px;">
+            <span id="factorPanelTitle">五维因子分解</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <span id="selectedBadge" class="badge tone-neutral">--</span>
+              <button id="btnJumpLogic" class="btn btn-sm" style="padding:3px 8px;font-size:11px;">计算公式</button>
+            </div>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-bottom:10px;">
+            各因子均已折算为统一【过热温度 0°~100°】：越低越便宜（底部信号），越高越过热（顶部风险）
+          </div>
+          <div id="factorList" class="factor-list"></div>
+          <div id="selectedSummary" class="summary-callout">请选择一个宽基指数查看因子诊断详情。</div>
+          <div id="selectedTags" class="tags-wrap" style="margin-top:10px;"></div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="card-title">
+          <span id="zonesTableTitle">识别出的历史顶底区间一览</span>
+          <span style="font-size:12px;color:var(--text-muted);font-weight:400;">自动合并 5 个交易日内的短时抖动，按连续波段展示</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>区间起止日期</th>
+                <th>持续交易日</th>
+                <th>区间级别</th>
+                <th>区间极值温度</th>
+                <th>点位范围（最低 ~ 最高）</th>
+                <th>入区后60日涨跌</th>
+                <th>出区后60日涨跌</th>
+              </tr>
+            </thead>
+            <tbody id="overviewZonesBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: Backtest & Tuning -->
+    <section id="tab-backtest" class="tab-panel">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>策略参数调优与历史回测验证（无未来函数 · 滚动点时分位）</span>
+          <div style="display:flex;gap:8px;">
+            <button id="btnRunBacktest" class="btn btn-primary btn-sm">运行回测</button>
+            <button id="btnSaveStrategy" class="btn btn-sm">保存为默认策略参数</button>
+          </div>
+        </div>
+        <div class="controls-row">
+          <div class="field">
+            <label>回测指数</label>
+            <select id="btIndex"></select>
+          </div>
+          <div class="field">
+            <label>回测周期</label>
+            <select id="btYears">
+              <option value="3">近 3 年</option>
+              <option value="5" selected>近 5 年</option>
+              <option value="8">近 8 年</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>极度底部阈值 (≤)</label>
+            <input id="pBottomExt" type="number" min="5" max="35" step="1" value="20" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>底部关注阈值 (≤)</label>
+            <input id="pBottomWatch" type="number" min="15" max="45" step="1" value="32" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>顶部警戒阈值 (≥)</label>
+            <input id="pTopWatch" type="number" min="55" max="85" step="1" value="68" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>极度顶部阈值 (≥)</label>
+            <input id="pTopExt" type="number" min="65" max="95" step="1" value="80" style="width:92px;" />
+          </div>
+        </div>
+        <div class="controls-row" style="margin-bottom:0;">
+          <div class="field">
+            <label>趋势乖离权重</label>
+            <input id="wTrend" type="number" min="0" max="1" step="0.05" value="0.25" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>动量超买超卖</label>
+            <input id="wMomentum" type="number" min="0" max="1" step="0.05" value="0.20" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>量能拥挤度</label>
+            <input id="wVolume" type="number" min="0" max="1" step="0.05" value="0.20" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>3年回撤位置</label>
+            <input id="wDrawdown" type="number" min="0" max="1" step="0.05" value="0.15" style="width:92px;" />
+          </div>
+          <div class="field">
+            <label>估值/ERP权重</label>
+            <input id="wValuation" type="number" min="0" max="1" step="0.05" value="0.20" style="width:92px;" />
+          </div>
+        </div>
+      </div>
+
+      <div id="btKpis" class="kpi-grid"></div>
+
+      <div class="main-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px;">
+        <div class="card">
+          <div class="card-title"><span>择时净值 vs 买入持有（次日收盘调仓 · 扣双边千一成本）</span></div>
+          <div id="btEquityChart" class="chart-box-sm"></div>
+        </div>
+        <div class="card">
+          <div class="card-title"><span>顶底预警信号未来收益胜率统计</span></div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>信号等级</th>
+                  <th>触发波次</th>
+                  <th>未来20日胜率/均益</th>
+                  <th>未来60日胜率/均益</th>
+                  <th>未来120日胜率/均益</th>
+                </tr>
+              </thead>
+              <tbody id="btStatsBody"></tbody>
+            </table>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:10px;">
+            注：底部信号胜率 = 未来 N 日正收益比例；顶部信号胜率 = 未来 N 日收跌或期间最大回撤 ≥ 5% 的比例；同向连续触发按 15 交易日去重为一次波段预警。
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>历史顶底区间明细（按连续波段合并）</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>区间起止日期</th>
+                <th>持续交易日</th>
+                <th>最高/最低级别</th>
+                <th>区间极值温度</th>
+                <th>区间点位范围</th>
+                <th>入区后60日涨跌</th>
+                <th>出区后60日涨跌</th>
+              </tr>
+            </thead>
+            <tbody id="btEventsBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: Alerts & Notification Center -->
+    <section id="tab-alerts" class="tab-panel">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>本地历史预警记录（SQLite 持久化）</span>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <select id="alertFilterDir" style="background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;">
+              <option value="">全部方向</option>
+              <option value="BOTTOM">仅底部预警</option>
+              <option value="TOP">仅顶部预警</option>
+            </select>
+            <button id="btnReloadAlerts" class="btn btn-sm">刷新记录</button>
+            <button id="btnClearAlerts" class="btn btn-danger btn-sm">清空历史</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>记录时间</th>
+                <th>交易日</th>
+                <th>指数</th>
+                <th>预警级别</th>
+                <th>温度</th>
+                <th>收盘/涨跌</th>
+                <th>信号特征与摘要</th>
+                <th>推送状态</th>
+              </tr>
+            </thead>
+            <tbody id="alertsTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>后台定时监控、每日日报与防刷屏设置</span>
+          <div style="display:flex;gap:8px;">
+            <button id="btnSendDailyReport" class="btn btn-sm" title="立即向已启用的飞书与邮件发送完整5大宽基日报（邮件含HTML看板附件）">立即推送今日日报（飞书+邮件）</button>
+            <button id="btnSaveNotif" class="btn btn-primary btn-sm">保存全部通知与定时配置</button>
+          </div>
+        </div>
+        <div class="controls-row" style="margin-bottom:0;">
+          <label class="checkbox-row">
+            <input id="schEnabled" type="checkbox" /> 启用后台定时扫描
+          </label>
+          <label class="checkbox-row">
+            <input id="schTradingOnly" type="checkbox" checked /> 仅 A 股交易时段(工作日 09:25-15:15)自动检测
+          </label>
+          <label class="checkbox-row">
+            <input id="schNotifyWatch" type="checkbox" /> 关注级(BOTTOM_WATCH / TOP_WATCH)也触发外部推送
+          </label>
+          <div class="field">
+            <label>轮询间隔(分钟)</label>
+            <input id="schInterval" type="number" min="5" max="240" value="30" style="width:90px;" />
+          </div>
+          <div class="field">
+            <label>同级冷却期(小时)</label>
+            <input id="schCooldown" type="number" min="1" max="72" value="12" style="width:90px;" />
+          </div>
+        </div>
+      </div>
+
+      <div class="config-grid">
+        <!-- WeCom -->
+        <div class="card">
+          <div class="card-title">
+            <label class="checkbox-row"><input id="wecomEnabled" type="checkbox" /> 企业微信群机器人 Webhook</label>
+            <button class="btn btn-sm test-chan-btn" data-channel="wecom">测试推送</button>
+          </div>
+          <div class="field">
+            <label>Webhook URL</label>
+            <input id="wecomUrl" type="text" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=..." />
+          </div>
+        </div>
+
+        <!-- DingTalk -->
+        <div class="card">
+          <div class="card-title">
+            <label class="checkbox-row"><input id="dingEnabled" type="checkbox" /> 钉钉群机器人 Webhook</label>
+            <button class="btn btn-sm test-chan-btn" data-channel="dingtalk">测试推送</button>
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <label>Webhook URL</label>
+            <input id="dingUrl" type="text" placeholder="https://oapi.dingtalk.com/robot/send?access_token=..." />
+          </div>
+          <div class="field">
+            <label>加签 Secret（可选，若机器人开启加签则填写）</label>
+            <input id="dingSecret" type="password" placeholder="SEC..." />
+          </div>
+        </div>
+
+        <!-- Feishu -->
+        <div class="card">
+          <div class="card-title">
+            <label class="checkbox-row"><input id="feishuEnabled" type="checkbox" /> 飞书自定义机器人 Webhook</label>
+            <button class="btn btn-sm test-chan-btn" data-channel="feishu">测试推送</button>
+          </div>
+          <div class="field" style="margin-bottom:8px;">
+            <label>Webhook URL</label>
+            <input id="feishuUrl" type="text" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." />
+          </div>
+          <div class="field">
+            <label>签名校验 Secret（可选）</label>
+            <input id="feishuSecret" type="password" placeholder="可选" />
+          </div>
+        </div>
+
+        <!-- SMTP / Gmail -->
+        <div class="card">
+          <div class="card-title">
+            <label class="checkbox-row"><input id="emailEnabled" type="checkbox" /> 邮件提醒（SMTP / Gmail / QQ / 163）</label>
+            <button class="btn btn-sm test-chan-btn" data-channel="email">测试发信</button>
+          </div>
+          <div class="form-grid-2">
+            <div class="field">
+              <label>SMTP 服务器</label>
+              <input id="emailHost" type="text" placeholder="smtp.gmail.com / smtp.qq.com" />
+            </div>
+            <div class="field">
+              <label>端口</label>
+              <input id="emailPort" type="number" value="465" />
+            </div>
+            <div class="field">
+              <label>发件账号 (Username)</label>
+              <input id="emailUser" type="text" placeholder="you@gmail.com" />
+            </div>
+            <div class="field">
+              <label>应用专用密码 / 授权码</label>
+              <input id="emailPass" type="password" placeholder="App Password / SMTP 授权码" />
+            </div>
+            <div class="field">
+              <label>发件人地址 (Sender)</label>
+              <input id="emailSender" type="text" placeholder="留空默认同账号" />
+            </div>
+            <div class="field">
+              <label>收件人（多个用逗号分隔）</label>
+              <input id="emailRecipients" type="text" placeholder="a@example.com, b@example.com" />
+            </div>
+          </div>
+          <label class="checkbox-row" style="margin-top:8px;">
+            <input id="emailSsl" type="checkbox" checked /> 使用 SSL 加密（端口 465 勾选；587 STARTTLS 请取消）
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: Methodology & Formula Explanation -->
+    <section id="tab-methodology" class="tab-panel">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span>一、核心定义与合成总公式（严格无未来函数）</span>
+          <span class="badge tone-neutral">过热温度 0° ~ 100°</span>
+        </div>
+        <div class="logic-lead">
+          本系统将<strong>趋势乖离、动量强弱、量能拥挤、3年回撤、估值股债性价比（ERP）</strong>五个正交维度全部折算为同一把标尺——<strong>【过热温度 0°~100°】</strong>：
+          <span style="color:var(--bottom-extreme);font-weight:700;">温度越低 = 越冷清越便宜（底部机会）</span>，
+          <span style="color:var(--top-extreme);font-weight:700;">温度越高 = 越狂热越昂贵（顶部风险）</span>。
+          任意历史交易日 <code>t</code> 的分位数仅使用 <code>t</code> 日及之前的滚动窗口计算，不偷看未来数据，实盘与回测口径完全一致。
+        </div>
+        <div class="formula-box">
+          <div><strong>1. 单日原始加权温度：</strong> <code>RawScore(t) = Σ(有效因子权重 wᵢ × 因子温度 Fᵢ(t)) / Σ(有效因子权重 wᵢ)</code></div>
+          <div><strong>2. 最终过热温度（3日EMA轻度平滑，过滤单日毛刺）：</strong> <code>Score(t) = EMA₃(RawScore(t))</code>，截断至 <code>[0°, 100°]</code></div>
+          <div><strong>3. 全市场过热温度：</strong> 5 大核心宽基指数（上证、沪深300、中证500、创业板指、科创50）当日 <code>Score(t)</code> 的等权均值</div>
+          <div><strong>4. 缺失因子自动重分配：</strong> 若某指数暂无历史 PE 序列（如科创50），估值项记为“未计入”，其余 4 维权重按原比例自动归一化至 100%</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title">
+          <span id="liveCalcTitle">二、当前选中指数 · 实时计算拆解</span>
+          <select id="logicIndexSelect" style="background:var(--bg-input);color:var(--text-primary);border:1px solid var(--border-strong);border-radius:6px;padding:4px 8px;font-size:12px;"></select>
+        </div>
+        <div id="liveCalcBox" class="live-calc-box">正在加载当前指数的实时拆解...</div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-title"><span>三、五维因子逐项计算规则</span></div>
+        <div class="logic-grid">
+          <div class="logic-card">
+            <div class="logic-card-head">
+              <strong>1. 趋势与均线乖离率</strong>
+              <span class="weight-pill">默认权重 25%</span>
+            </div>
+            <div class="logic-formula">
+              <code>复合乖离 = 0.65 × (收盘/MA250 - 1) + 0.35 × (收盘/MA120 - 1)</code><br/>
+              <code>F₁ = 55% × 近3年(750日)滚动分位 + 45% × 绝对锚定([-24%, +28%] → 0°~100°)</code>
+            </div>
+            <p class="logic-desc">同时衡量相对过去3年的周期位置和绝对偏离幅度：深跌破年线（如 -15% ~ -25%）进入冷区，大幅高于年线（如 +20% 以上）进入过热区。</p>
+          </div>
+
+          <div class="logic-card">
+            <div class="logic-card-head">
+              <strong>2. 动量超买超卖（RSI + 布林带 + 通道）</strong>
+              <span class="weight-pill">默认权重 20%</span>
+            </div>
+            <div class="logic-formula">
+              <code>F₂ = 45% × RSI14映射(22~78 → 0°~100°) + 30% × 20日布林带%B + 25% × 60日价格区间位置</code>
+            </div>
+            <p class="logic-desc">捕捉中期动能枯竭与情绪极端，并独立检测 <strong>RSI 顶底背离</strong>（近20日价格创新低/新高但 RSI 未同步创新低/新高）与 <strong>MACD(12,26,9)</strong> 作为辅助确认标签。</p>
+          </div>
+
+          <div class="logic-card">
+            <div class="logic-card-head">
+              <strong>3. 量能拥挤与市场情绪</strong>
+              <span class="weight-pill">默认权重 20%</span>
+            </div>
+            <div class="logic-formula">
+              <code>原始量能热度 = 60% × 5日均成交额近1年(250日)分位 + 40% × (5日均额/60日均额 映射 0.55~1.80)</code><br/>
+              <code>防误判保护：若 收盘 &lt; MA120 且 近20日跌幅 &gt; 7%，则 F₃ = min(原始量能热度, 38°)</code>
+            </div>
+            <p class="logic-desc">对应 A 股经典规律“地量见地价、天量见天价”。加入熊市杀跌保护，防止底部恐慌盘放量出逃被误判为牛市见顶天量。</p>
+          </div>
+
+          <div class="logic-card">
+            <div class="logic-card-head">
+              <strong>4. 3 年回撤与区间位置</strong>
+              <span class="weight-pill">默认权重 15%</span>
+            </div>
+            <div class="logic-formula">
+              <code>3年回撤 = (收盘 / 近750日最高价 - 1) × 100%</code><br/>
+              <code>F₄ = 55% × 近3年(750日)价格区间位置 + 45% × 回撤深度映射([-42%, 0%] → 0°~100°)</code>
+            </div>
+            <p class="logic-desc">衡量中长期套牢盘出清与绝对位置。A 股宽基相对 3 年高点回撤超 30%~45% 时，中长期赔率通常显著改善。</p>
+          </div>
+
+          <div class="logic-card" style="grid-column: 1 / -1;">
+            <div class="logic-card-head">
+              <strong>5. 估值与股债性价比（ERP 风险溢价）</strong>
+              <span class="weight-pill">默认权重 20%</span>
+            </div>
+            <div class="logic-formula">
+              <code>ERP(%) = (100 / PE_TTM) - 中国10年期国债收益率(%)</code> （<strong>ERP 数值越高 = 股票相对债券越便宜</strong>）<br/>
+              <code>F₅ = 100° - ERP近10年(2400交易日)滚动分位</code> （反向折算：ERP 越高 → 过热温度越低 → 越接近底部绿色区）
+            </div>
+            <p class="logic-desc">使用 <strong>10 年完整牛熊周期</strong>（约 2400 个交易日）作为估值参照系，避免仅看近 3~4 年低估值周期造成“便宜误判为贵”。数据来源：指数市盈率（AKShare 乐咕乐股）与中国 10 年期国债收益率（东方财富/新浪）。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span>四、五级顶底区间划分、波段合并与回测调仓规则</span></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>预警级别</th>
+                <th>默认温度区间</th>
+                <th>图表色带</th>
+                <th>策略含义与操作参考</th>
+                <th>回测动态目标仓位</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="badge tone-bottom-extreme">极度底部 · 黄金坑</span></td>
+                <td><code>0° ~ 20°</code></td>
+                <td><i class="swatch sw-b-ext"></i> 高饱和亮翠绿</td>
+                <td>多因子强烈底部共振，高赔率左侧布局区</td>
+                <td><strong>100%</strong>（满仓）</td>
+              </tr>
+              <tr>
+                <td><span class="badge tone-bottom-watch">底部关注 · 低估区</span></td>
+                <td><code>20° ~ 32°</code></td>
+                <td><i class="swatch sw-b-watch"></i> 清爽天青蓝</td>
+                <td>进入低估磨底观察区，适合分批定投并关注右侧确认</td>
+                <td><strong>85%</strong>（偏多）</td>
+              </tr>
+              <tr>
+                <td><span class="badge tone-neutral">中性震荡 · 正常区</span></td>
+                <td><code>32° ~ 68°</code></td>
+                <td>无色带背景</td>
+                <td>处于常规波动带，维持均衡仓位（45°~55°回归基准仓）</td>
+                <td><strong>60%</strong>（基准）</td>
+              </tr>
+              <tr>
+                <td><span class="badge tone-top-watch">顶部警戒 · 过热区</span></td>
+                <td><code>68° ~ 80°</code></td>
+                <td><i class="swatch sw-t-watch"></i> 琥珀橙黄</td>
+                <td>多项指标偏热，风险收益比下降，注意分批止盈保护</td>
+                <td><strong>40%</strong>（防御）</td>
+              </tr>
+              <tr>
+                <td><span class="badge tone-top-extreme">极度顶部 · 泡沫警报</span></td>
+                <td><code>80° ~ 100°</code></td>
+                <td><i class="swatch sw-t-ext"></i> 炽热正红</td>
+                <td>多因子共振进入极度过热区间，高度警惕见顶回撤</td>
+                <td><strong>15%</strong>（轻仓避险）</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="font-size:12px;color:var(--text-secondary);margin-top:12px;line-height:1.65;">
+          • <strong>区间合并规则：</strong>走势图中的色带精确展示每日真实所属档位；下方「历史顶底区间一览表」自动将同方向（底部或顶部）间隔 ≤ 5 个交易日的短时抖动合并为一个完整波段。<br/>
+          • <strong>回测撮合口径：</strong>每日收盘计算温度，于<strong>次一交易日收盘</strong>执行仓位调整，每次调仓扣除单边 <code>0.1%</code>（10 bps）交易成本，零杠杆，与 100% 买入持有基准直接对比。<br/>
+          • <strong>参数可自定义：</strong>以上 4 档阈值与 5 维权重均可在「历史回测与参数调优」页实时修改并保存为你的默认策略。
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

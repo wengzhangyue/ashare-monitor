@@ -1,0 +1,14 @@
+# Local runtime data, caches, SQLite DB, and sensitive notification configs
+data/
+dist/
+dashboard_snapshot.html
+*.db
+*.jsonl
+.env
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
